@@ -1,5 +1,5 @@
 import streamlit as st
-import PyPDF2
+import pypdf
 import io
 import os
 import google.generativeai as genai
@@ -75,7 +75,7 @@ analyze = st.button("🔍 Analyze Resume")
 
 # 📄 Helper Functions
 def extract_text_from_pdf(pdf_file):
-    pdf_reader = PyPDF2.PdfReader(pdf_file)
+    pdf_reader = pypdf.PdfReader(pdf_file)
     text = ""
     for page in pdf_reader.pages:
         text += page.extract_text() + "\n"

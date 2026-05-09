@@ -16,7 +16,7 @@
 ## 🛠️ Tech Stack
 - **Streamlit** (frontend)  
 - **Google Gemini API** (AI analysis)  
-- **PyPDF2** (PDF parsing)  
+- **pypdf** (PDF parsing)
 - **python-dotenv** (env management)  
 - **Python 3.9+**  
 
