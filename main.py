@@ -2,6 +2,7 @@ import streamlit as st
 import PyPDF2
 import io
 import os
+import json
 import google.generativeai as genai
 from dotenv import load_dotenv
 
@@ -49,13 +50,12 @@ st.markdown("""
             transform: scale(1.04);
             background: linear-gradient(to right, #1d4ed8, #1e40af);
         }
-        .result-box {
+        [data-testid="stMetric"] {
             background: #f1f5f9;
-            padding: 20px;
+            padding: 15px;
             border-radius: 12px;
             box-shadow: 0 4px 10px rgba(0,0,0,0.05);
-            margin-top: 20px;
-            font-size: 1em;
+            text-align: center;
         }
     </style>
 """, unsafe_allow_html=True)
@@ -66,12 +66,18 @@ st.markdown("<div class='subtitle'>Upload your resume and get smart, structured 
 
 # 🔑 Gemini API setup
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
+if not GEMINI_API_KEY:
+    st.error("Missing GEMINI_API_KEY in environment variables")
+    st.stop()
 genai.configure(api_key=GEMINI_API_KEY)
 
 # 📤 File Upload & Job Role Input
-uploaded_file = st.file_uploader("📎 Upload your resume (PDF or TXT)", type=["pdf", "txt"])
-job_role = st.text_input("💼 Target Job Role (optional)", placeholder="e.g. Data Scientist, Product Manager")
-analyze = st.button("🔍 Analyze Resume")
+col1, col2 = st.columns(2)
+with col1:
+    uploaded_file = st.file_uploader("📎 Upload your resume (PDF or TXT)", type=["pdf", "txt"])
+with col2:
+    job_role = st.text_input("💼 Target Job Role (optional)", placeholder="e.g. Data Scientist, Product Manager")
+    analyze = st.button("🔍 Analyze Resume", use_container_width=True)
 
 # 📄 Helper Functions
 def extract_text_from_pdf(pdf_file):
@@ -81,33 +87,52 @@ def extract_text_from_pdf(pdf_file):
         text += page.extract_text() + "\n"
     return text
 
+@st.cache_data
+def extract_text_from_file_bytes(file_bytes, file_type):
+    if file_type == "application/pdf":
+        return extract_text_from_pdf(io.BytesIO(file_bytes))
+    return file_bytes.decode("utf-8")
+
 def extract_text_from_file(uploaded_file):
-    if uploaded_file.type == "application/pdf":
-        return extract_text_from_pdf(io.BytesIO(uploaded_file.read()))
-    return uploaded_file.read().decode("utf-8")
+    return extract_text_from_file_bytes(uploaded_file.getvalue(), uploaded_file.type)
 
 # 🤖 Gemini Analyzer
+@st.cache_data
 def analyze_resume_with_gemini(resume_text, job_role):
     model = genai.GenerativeModel("gemini-2.5-flash")
 
     prompt = f"""
     You are an expert resume reviewer with 10+ years of experience in HR and recruitment.
-    Analyze this resume and provide constructive feedback focused on:
+    Analyze this resume and provide constructive feedback. Focus on content clarity, overall impact,
+    skills presentation, experience descriptions, and specific improvements for {job_role if job_role else 'general job applications'}.
 
-    1. Content clarity and overall impact
-    2. Skills presentation and relevance
-    3. Experience and achievements descriptions
-    4. Specific improvements for {job_role if job_role else 'general job applications'}
-    5. provide with ATS score out of 100
+    You must return a valid JSON object with the following structure:
+    {{
+        "ats_score": <integer score out of 100>,
+        "summary": "<string with overall summary>",
+        "strengths": ["<string>", "<string>", ...],
+        "weaknesses": ["<string>", "<string>", ...],
+        "recommendations": ["<string>", "<string>", ...]
+    }}
+
     Resume content:
     {resume_text}
-
-    Please provide your analysis in a **clear, structured, and bullet-point format**.
-    Include actionable recommendations and avoid generic comments.
     """
 
-    response = model.generate_content(prompt)
-    return response.text.strip()
+    response = model.generate_content(
+        prompt,
+        generation_config={"response_mime_type": "application/json"}
+    )
+    try:
+        return json.loads(response.text.strip())
+    except json.JSONDecodeError:
+        return {
+            "ats_score": 0,
+            "summary": "Failed to parse AI response. " + response.text.strip(),
+            "strengths": [],
+            "weaknesses": [],
+            "recommendations": []
+        }
 
 # 🚀 Main Logic
 if analyze and uploaded_file:
@@ -123,7 +148,26 @@ if analyze and uploaded_file:
 
         st.success("✅ Analysis complete!")
         st.markdown("<h4>📋 AI Feedback</h4>", unsafe_allow_html=True)
-        st.markdown(f"<div class='result-box'>{feedback}</div>", unsafe_allow_html=True)
+
+        if isinstance(feedback, dict):
+            st.metric(label="ATS Score", value=f"{feedback.get('ats_score', 'N/A')}/100")
+
+            with st.expander("📝 Summary", expanded=True):
+                st.write(feedback.get('summary', ''))
+
+            with st.expander("💪 Strengths", expanded=True):
+                for strength in feedback.get('strengths', []):
+                    st.write(f"- {strength}")
+
+            with st.expander("⚠️ Weaknesses"):
+                for weakness in feedback.get('weaknesses', []):
+                    st.write(f"- {weakness}")
+
+            with st.expander("💡 Recommendations"):
+                for rec in feedback.get('recommendations', []):
+                    st.write(f"- {rec}")
+        else:
+             st.markdown(f"<div>{feedback}</div>", unsafe_allow_html=True)
 
     except Exception as e:
         st.error(f"❌ An error occurred: {str(e)}")
