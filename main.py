@@ -88,23 +88,22 @@ def extract_text_from_file(uploaded_file):
 
 # 🤖 Gemini Analyzer
 def analyze_resume_with_gemini(resume_text, job_role):
-    model = genai.GenerativeModel("gemini-2.5-flash")
-
-    prompt = f"""
+    system_instruction = """
     You are an expert resume reviewer with 10+ years of experience in HR and recruitment.
     Analyze this resume and provide constructive feedback focused on:
 
     1. Content clarity and overall impact
     2. Skills presentation and relevance
     3. Experience and achievements descriptions
-    4. Specific improvements for {job_role if job_role else 'general job applications'}
+    4. Specific improvements based on the target job role
     5. provide with ATS score out of 100
-    Resume content:
-    {resume_text}
 
     Please provide your analysis in a **clear, structured, and bullet-point format**.
     Include actionable recommendations and avoid generic comments.
     """
+    model = genai.GenerativeModel("gemini-2.5-flash", system_instruction=system_instruction)
+
+    prompt = f"Target job role: {job_role if job_role else 'general job applications'}\nResume content:\n{resume_text}"
 
     response = model.generate_content(prompt)
     return response.text.strip()
