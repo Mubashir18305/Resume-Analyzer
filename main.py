@@ -2,6 +2,7 @@ import streamlit as st
 import PyPDF2
 import io
 import os
+import html
 import google.generativeai as genai
 from dotenv import load_dotenv
 
@@ -123,7 +124,7 @@ if analyze and uploaded_file:
 
         st.success("✅ Analysis complete!")
         st.markdown("<h4>📋 AI Feedback</h4>", unsafe_allow_html=True)
-        st.markdown(f"<div class='result-box'>{feedback}</div>", unsafe_allow_html=True)
+        st.markdown(f"<div class='result-box'>\n\n{html.escape(feedback)}\n\n</div>", unsafe_allow_html=True)
 
     except Exception as e:
         st.error(f"❌ An error occurred: {str(e)}")
