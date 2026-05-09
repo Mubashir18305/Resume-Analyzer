@@ -3,6 +3,7 @@ import PyPDF2
 import io
 import os
 import google.generativeai as genai
+import google.api_core.exceptions
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -125,5 +126,9 @@ if analyze and uploaded_file:
         st.markdown("<h4>📋 AI Feedback</h4>", unsafe_allow_html=True)
         st.markdown(f"<div class='result-box'>{feedback}</div>", unsafe_allow_html=True)
 
+    except PyPDF2.errors.PyPdfError as e:
+        st.error(f"❌ A PDF parsing error occurred: {str(e)}")
+    except google.api_core.exceptions.GoogleAPIError as e:
+        st.error(f"❌ A Google API error occurred: {str(e)}")
     except Exception as e:
-        st.error(f"❌ An error occurred: {str(e)}")
+        st.exception(e)
